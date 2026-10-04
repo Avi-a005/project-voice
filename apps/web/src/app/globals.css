@@ -1,0 +1,127 @@
+@import "tailwindcss";
+
+/*
+ * Project Voice design tokens.
+ * Ink-and-slate neutrals with a single warm "signal" accent. Every color used
+ * by components comes from these variables, so themes stay consistent.
+ */
+:root {
+  --bg: #f6f6f3;
+  --surface: #ffffff;
+  --surface-2: #efefeb;
+  --surface-3: #e6e6e1;
+  --border: #e1e0da;
+  --border-strong: #cfcdc5;
+  --text: #15171c;
+  --text-muted: #5c606a;
+  --text-subtle: #8a8e97;
+  --signal: #d4501a;
+  --signal-hover: #b9440f;
+  --signal-soft: #fbe9df;
+  --signal-fg: #ffffff;
+  --danger: #c8323f;
+  --danger-soft: #fbe6e8;
+  --success: #24885a;
+  --success-soft: #e2f4ea;
+  --focus: #d4501a;
+  /* Chart series (validated for color-vision deficiency on --surface, both themes). */
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+  --shadow: 0 1px 2px rgb(20 20 25 / 0.06), 0 4px 16px rgb(20 20 25 / 0.04);
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --bg: #0c0d10;
+  --surface: #131519;
+  --surface-2: #1a1d22;
+  --surface-3: #22262c;
+  --border: #252930;
+  --border-strong: #343941;
+  --text: #ebecee;
+  --text-muted: #9a9fa8;
+  --text-subtle: #6d727b;
+  --signal: #ff7a38;
+  --signal-hover: #ff9257;
+  --signal-soft: #2c1a10;
+  --signal-fg: #160a03;
+  --danger: #f0616c;
+  --danger-soft: #2d1418;
+  --success: #4cc78b;
+  --success-soft: #11261b;
+  --focus: #ff7a38;
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.3);
+  color-scheme: dark;
+}
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme inline {
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-text: var(--text);
+  --color-muted: var(--text-muted);
+  --color-subtle: var(--text-subtle);
+  --color-signal: var(--signal);
+  --color-signal-hover: var(--signal-hover);
+  --color-signal-soft: var(--signal-soft);
+  --color-signal-fg: var(--signal-fg);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --radius-sm: 5px;
+  --radius-md: 7px;
+  --radius-lg: 10px;
+  --shadow-card: var(--shadow);
+}
+
+@layer base {
+  html,
+  body {
+    background: var(--bg);
+    color: var(--text);
+  }
+  body {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "ss01", "cv11";
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--signal-soft);
+  }
+}
+
+/* Workflow canvas (React Flow) themed with the design tokens. */
+.react-flow {
+  --xy-background-color: var(--bg);
+  --xy-background-pattern-color: var(--border-strong);
+  --xy-edge-stroke: var(--border-strong);
+  --xy-edge-stroke-selected: var(--signal);
+  --xy-connectionline-stroke: var(--signal);
+  --xy-edge-label-background-color: var(--surface);
+  --xy-edge-label-color: var(--text-muted);
+  --xy-controls-button-background-color: var(--surface);
+  --xy-controls-button-background-color-hover: var(--surface-2);
+  --xy-controls-button-color: var(--text);
+  --xy-controls-button-border-color: var(--border);
+  --xy-handle-background-color: var(--surface);
+  --xy-handle-border-color: var(--border-strong);
+  --xy-attribution-background-color: transparent;
+}

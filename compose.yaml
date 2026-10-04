@@ -1,0 +1,157 @@
+# Project Voice: full self-hosted stack.
+#   pnpm setup:secrets        # creates .env with generated secrets
+#   docker compose up -d --build
+# Then open https://$DOMAIN (https://localhost by default).
+name: project-voice
+
+x-api-env: &api-env
+  ENV: production
+  LOG_JSON: "true"
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  DATABASE_URL: postgresql+asyncpg://pv:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/pv
+  REDIS_URL: redis://redis:6379/0
+  SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
+  ALLOWED_ORIGINS: https://${DOMAIN:-localhost}
+  TRUSTED_HOSTS: ${DOMAIN:-localhost},api,127.0.0.1
+  ALLOW_SIGNUP: ${ALLOW_SIGNUP:-true}
+  ENCRYPTION_KEYS: ${ENCRYPTION_KEYS:?set ENCRYPTION_KEYS in .env (pnpm setup:secrets)}
+  RECORDINGS_DIR: /app/data/recordings
+  VOICE_SESSIONS_PER_WORKSPACE: ${VOICE_SESSIONS_PER_WORKSPACE:-3}
+  PROVIDER_ALLOW_PRIVATE_NETWORKS: ${PROVIDER_ALLOW_PRIVATE_NETWORKS:-false}
+  TOOL_ALLOW_PRIVATE_NETWORKS: ${TOOL_ALLOW_PRIVATE_NETWORKS:-false}
+  TOOL_CALLS_PER_MINUTE: ${TOOL_CALLS_PER_MINUTE:-120}
+  MCP_STDIO_CONFIG: ${MCP_STDIO_CONFIG:-}
+  PUBLIC_URL: ${PUBLIC_URL:-}
+  TELEPHONY_PUBLIC_URL: ${TELEPHONY_PUBLIC_URL:-}
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+  web:
+    build:
+      context: .
+      dockerfile: infra/docker/web.Dockerfile
+    image: project-voice/web:local
+    restart: unless-stopped
+
+  api:
+    build:
+      context: apps/api
+      dockerfile: ../../infra/docker/api.Dockerfile
+    image: project-voice/api:local
+    restart: unless-stopped
+    environment: *api-env
+    # Lets the API reach model servers on the host (e.g. Ollama) as host.docker.internal.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - recordings:/app/data/recordings
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  migrate:
+    image: project-voice/api:local
+    build:
+      context: apps/api
+      dockerfile: ../../infra/docker/api.Dockerfile
+    command: ["alembic", "upgrade", "head"]
+    environment: *api-env
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pv
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: pv
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pv -d pv"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # --- Optional free, self-hosted speech services -----------------------------
+  # Start with:  docker compose --profile local-ai up -d
+  # Provider base URLs (inside Docker): http://kokoro:8880/v1 and http://speaches:8000/v1
+  # Requires PROVIDER_ALLOW_PRIVATE_NETWORKS=true. GPU images: see docs/local-ai.md.
+  kokoro:
+    profiles: ["local-ai"]
+    image: ghcr.io/remsky/kokoro-fastapi-cpu:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8880:8880"
+
+  speaches:
+    profiles: ["local-ai"]
+    image: ghcr.io/speaches-ai/speaches:latest-cpu
+    restart: unless-stopped
+    environment:
+      # Never unload Whisper once loaded: a cold load takes seconds, far too slow for
+      # live calls. (speaches reads nested settings as WHISPER__<FIELD>.) The platform
+      # also warms the model when a voice session starts.
+      WHISPER__TTL: "-1"
+    ports:
+      - "127.0.0.1:8001:8000"
+    volumes:
+      - speaches-models:/home/ubuntu/.cache/huggingface/hub
+
+  # --- Optional observability stack (Grafana, Tempo, Prometheus, Loki) --------
+  # Start with:  docker compose --profile observability up -d
+  # and set OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-lgtm:4318 in .env.
+  # Grafana: http://127.0.0.1:3001 (local only). See docs/observability.md.
+  otel-lgtm:
+    profiles: ["observability"]
+    image: grafana/otel-lgtm:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3001:3000"
+    volumes:
+      - otel-data:/data
+
+volumes:
+  otel-data:
+  recordings:
+  speaches-models:
+  postgres-data:
+  redis-data:
+  caddy-data:
+  caddy-config:

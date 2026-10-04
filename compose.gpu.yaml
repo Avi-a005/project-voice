@@ -1,0 +1,14 @@
+# NVIDIA GPU acceleration for the optional local speech services.
+# Use together with the main file:
+#   docker compose -f compose.yaml -f compose.gpu.yaml --profile local-ai up -d
+# Measured on an RTX 5050 laptop: Whisper base.en ~0.31 s per utterance (CPU: ~1.3 s).
+services:
+  speaches:
+    image: ghcr.io/speaches-ai/speaches:latest-cuda
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

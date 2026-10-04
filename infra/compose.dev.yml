@@ -1,0 +1,59 @@
+# Local development dependencies only. Run the API and web app on the host:
+#   pnpm deps:up && pnpm dev
+name: pv-dev
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pv
+      POSTGRES_PASSWORD: pv
+      POSTGRES_DB: pv
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pv-dev-postgres:/var/lib/postgresql/data
+      - ./postgres/init-dev.sql:/docker-entrypoint-initdb.d/init-dev.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pv -d pv"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - pv-dev-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Catches outgoing email (invitations, password resets): SMTP on 127.0.0.1:1025,
+  # inbox at http://127.0.0.1:8025. Set SMTP_HOST=127.0.0.1 SMTP_PORT=1025 SMTP_SECURITY=none.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
+  # Optional OpenID Connect provider for trying single sign-on (profile "sso").
+  dex:
+    image: ghcr.io/dexidp/dex:v2.41.1
+    profiles: ["sso"]
+    command: ["dex", "serve", "/etc/dex/config.yaml"]
+    ports:
+      - "127.0.0.1:5556:5556"
+    volumes:
+      - ./dex/dev-config.yaml:/etc/dex/config.yaml:ro
+
+volumes:
+  pv-dev-postgres:
+  pv-dev-redis:

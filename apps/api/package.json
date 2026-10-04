@@ -1,0 +1,13 @@
+{
+  "name": "@pv/api",
+  "private": true,
+  "scripts": {
+    "dev": "uv run uvicorn app.main:app --reload --port 8000 --no-access-log",
+    "db:migrate": "uv run alembic upgrade head",
+    "openapi": "uv run python -m app.openapi ../web/openapi.json",
+    "lint": "uv run ruff check . && uv run ruff format --check .",
+    "format": "uv run ruff format . && uv run ruff check --fix .",
+    "typecheck": "uv run mypy app",
+    "test": "uv run pytest"
+  }
+}

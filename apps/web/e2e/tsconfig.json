@@ -1,0 +1,16 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": [
+      "node"
+    ],
+    "noEmit": true,
+    "incremental": false,
+    "plugins": []
+  },
+  "include": [
+    "./**/*.ts",
+    "../../../packages/sdk-typescript/src/**/*.ts"
+  ],
+  "exclude": []
+}

@@ -1,0 +1,24 @@
+# Project Voice edge proxy. Automatic HTTPS for $DOMAIN (Let's Encrypt), or a
+# locally-trusted internal certificate when DOMAIN=localhost.
+{$DOMAIN:localhost} {
+	encode zstd gzip
+
+	# API: strip the /api prefix, forward to the FastAPI service.
+	handle_path /api/* {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

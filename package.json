@@ -1,0 +1,24 @@
+
+{
+  "name": "project-voice",
+  "private": true,
+  "description": "Self-hostable voice AI agent platform (workspace root).",
+  "packageManager": "pnpm@12.8.1",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @pv/api --filter @pv/web dev",
+    "dev:api": "pnpm --filter @pv/api dev",
+    "dev:web": "pnpm --filter @pv/web dev",
+    "deps:up": "docker compose -f infra/compose.dev.yml up -d --wait",
+    "deps:down": "docker compose -f infra/compose.dev.yml down",
+    "db:migrate": "pnpm --filter @pv/api db:migrate",
+    "gen:api": "pnpm --filter @pv/api openapi && pnpm --filter @pv/web gen:api",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "e2e": "pnpm --filter @pv/web e2e",
+    "setup:secrets": "node scripts/setup-secrets.mjs"
+  }
+}

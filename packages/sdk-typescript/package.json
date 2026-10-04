@@ -1,0 +1,32 @@
+{
+  "name": "@project-voice/sdk",
+  "version": "0.1.0",
+  "description": "TypeScript SDK for the Project Voice API (agents, conversations, phone calls, analytics, webhooks).",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md"],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "gen": "openapi-typescript ../../apps/web/openapi.json --default-non-nullable=false -o src/generated/schema.ts && python ../../scripts/generate_sdks.py",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "openapi-typescript": "^7.13.0",
+    "typescript": "~5.9.3",
+    "vitest": "^5.0.3"
+  }
+}

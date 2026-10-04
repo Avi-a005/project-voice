@@ -1,0 +1,15 @@
+**/node_modules
+**/.next
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/test-results
+**/playwright-report
+.git
+.env
+.env.*
+!.env.example
+apps/web/e2e
+packages
