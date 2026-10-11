@@ -167,7 +167,7 @@ class BudgetGuard:
         used, limit = reached[0].describe()
         return (
             f"This workspace reached its monthly limit ({used} of {limit}). An admin can raise "
-            "it in Analytics > Budget."
+            "it in Analytics > Monthly limits."
         )
 
 

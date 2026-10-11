@@ -15,11 +15,12 @@ Manage them in **Settings > Webhooks** (admin role) or with the API
 | `conversation.started` | A conversation starts (text, browser voice or phone) | `conversation_id`, `agent_id`, `agent_version`, `channel` |
 | `conversation.ended` | A voice or phone conversation ends | `conversation_id`, `agent_id`, `channel`, `duration_seconds`, `messages`, `recording`, `ended_by` (`agent` or `caller`) |
 | `call.answered` | A phone call is connected to an agent | the call (below) |
-| `call.ended` | A phone call finishes | the call: `call_id`, `direction`, `status` (`completed`, `busy`, `no_answer`, `failed`, `canceled`), `from`, `to`, `agent_id`, `conversation_id`, `campaign_id`, `provider`, `answered_at`, `ended_at`, `duration_seconds`, `error` |
+| `call.ended` | A phone call finishes | the call: `call_id`, `direction`, `status` (`completed`, `busy`, `no_answer`, `failed`, `canceled`), `from`, `to`, `agent_id`, `conversation_id`, `campaign_id`, `provider`, `answered_at`, `ended_at`, `duration_seconds`, `answered_by` (`human`, `machine` or null), `transferred_to`, `error` |
 | `campaign.completed` | A campaign has called every contact | `campaign_id`, `name` |
 | `campaign.paused` | A campaign paused itself (it cannot place calls) | `campaign_id`, `name`, `reason` |
 | `knowledge.document.ready` | A document was indexed | `knowledge_base_id`, `document_id`, `title`, `passages` |
 | `knowledge.document.failed` | A document could not be indexed | `knowledge_base_id`, `document_id`, `title`, `error` |
+| `usage.threshold_reached` | Monthly usage crossed an alert percentage of the workspace budget (once per percentage per month) | `period` (`2026-10`), `percent`, `hard_limit`, `limits`: [{`limit` (`cost`, `conversations` or `call_minutes`), `used`, `max`, `percent`}] |
 | `webhook.test` | You pressed **Send test** | `message` |
 
 Subscribe to specific types, or to `*` (all, including types added later).
@@ -99,15 +100,26 @@ send the same delivery) and leases each for two minutes while sending.
 * At most 20 endpoints per workspace. Creating, changing, rotating and
   deleting endpoints is recorded in the audit log.
 
+## Only some agents
+
+An endpoint can be limited to chosen agents (**Agents** in the endpoint dialog). It then
+receives conversation and call events of those agents only. Events that belong to no agent
+(campaigns, knowledge documents, usage alerts, tests) are always delivered. No agents chosen
+means every agent.
+
+## Endpoints that keep failing
+
+When every delivery to an endpoint has failed for `WEBHOOK_AUTO_DISABLE_DAYS` days (default 3),
+the endpoint is turned off, its reason is shown in **Settings → Webhooks** ("Turned off
+automatically: every delivery failed for 3 day(s) ..."), the change is written to the audit
+log, and workspace owners and admins get an email (when email is set up). Turning the endpoint
+on again clears the reason and starts counting afresh. One successful delivery resets the
+clock. Set `WEBHOOK_AUTO_DISABLE_DAYS=0` to never turn endpoints off.
+
 ## Settings
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `WEBHOOK_ALLOW_PRIVATE_NETWORKS` | true in development, false otherwise | Allow webhook URLs on private networks |
 | `WEBHOOK_WORKER` | true | Run the delivery worker in this API process |
-
-## Not built yet
-
-* Automatic disabling of endpoints that fail for days (the dashboard shows
-  failures in a row).
-* Per-endpoint filtering by agent.
+| `WEBHOOK_AUTO_DISABLE_DAYS` | 3 | Days of nothing but failed deliveries before an endpoint is turned off (0 = never) |

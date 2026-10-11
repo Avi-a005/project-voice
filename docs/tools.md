@@ -100,6 +100,31 @@ model asks for tool -> rate limit -> argument validation (JSON Schema)
 Tool results are data for the model, not instructions. Treat any tool that returns
 third-party content as untrusted input and keep the agent rules explicit about what it may do.
 
+## Confirmation before actions
+
+Tools that change something (book, cancel, pay, send) can require the caller's agreement:
+turn on **Ask the caller to confirm first** on an HTTP tool, or tick the MCP tools that need
+it. Then:
+
+1. The model calls the tool. The platform does not run it (the trace shows **Waiting for the
+   caller**); it tells the model to repeat the details to the caller and ask whether to go ahead.
+2. The caller answers. Only in a **later** turn may the model call the tool again with
+   `confirmed: true` and the **same** arguments; then it runs.
+
+The platform enforces this, not just the instructions: a confirmation in the same turn as the
+request, or with different arguments, starts over, so the model cannot agree on the caller's
+behalf. A request waits up to 15 minutes. Voice calls count a new turn each time the caller
+speaks. **Send test** on the Tools page runs the tool without asking.
+
+## Allowed destinations
+
+Admins can list the hosts tools may call in **Settings → Tool destinations**: exact names
+(`api.example.com`) or all subdomains (`*.example.com`, which does not include `example.com`
+itself). Every HTTP tool request and MCP connection is checked against the list; anything
+else is blocked and shows as **Blocked** in the trace. An empty list allows every public host.
+The list adds to the egress policy above, it does not replace it: private networks stay
+blocked unless `TOOL_ALLOW_PRIVATE_NETWORKS` is on.
+
 ## Traces
 
 Every call (test, chat or voice) is stored in `tool_executions`: function, arguments, status,
@@ -145,8 +170,3 @@ voice) shortens the gap most.
 |---|---|
 | List tools, view traces, attach tools to agents | member |
 | Create, edit, delete, discover, test | admin |
-
-## Planned
-
-* Per-tool allowlists of destination hosts and optional confirmation before side effects.
-* Tool nodes in the visual workflow builder (Phase 6).

@@ -25,8 +25,6 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.core.config import Settings
 from app.main import create_app
 
-pytest_plugins = ["tests.integration.webhook_receiver"]
-
 TEST_DATABASE_URL = os.getenv(
     "TEST_DATABASE_URL", "postgresql+asyncpg://pv:pv@127.0.0.1:5432/pv_test"
 )
@@ -188,3 +186,7 @@ def register() -> RegisterFn:
         return body
 
     return _register
+
+
+# Shared fixture for webhook tests. Imported last: the module uses make_settings above.
+from tests.integration.webhook_receiver import receiver  # noqa: E402, F401

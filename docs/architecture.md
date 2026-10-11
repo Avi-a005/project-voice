@@ -1,28 +1,31 @@
 # Architecture
 
 Project Voice is a self-hostable platform for building and running voice AI agents.
-This document describes the system as it exists today and the boundaries that later
-phases build on.
+This document describes the system as it exists today (Phases 1-11 complete).
 
-## Current state (Phases 1-10)
+## Overview
 
 ```
-                    +-------------------------------- Docker network --------------------------------+
- Browser / SDK ---> | Caddy (TLS, HTTP/3)                                                            |
- Phone providers -> |   (signed webhooks and call media WebSockets under /api/v1/telephony)          |
-   https://DOMAIN   |   /api/*  --strip prefix-->  api  (FastAPI, uvicorn)  --> Postgres 16 (pgvector) |
-                    |   /*      ---------------->  web  (Next.js, standalone) |-> Redis 7              |
-                    |                                migrate (one-shot: alembic upgrade head)        |
-                    +--------------------------------------------------------------------------------+
+                    +---------------------------------- Docker network ----------------------------------+
+ Browser / SDK ---> | Caddy (TLS, HTTP/3, load balancing over every api / web container)                  |
+ Phone providers -> |   (signed webhooks and call media WebSockets under /api/v1/telephony)              |
+   https://DOMAIN   |   /api/*  --strip prefix-->  api x N (FastAPI, uvicorn) --> Postgres 16 (pgvector)  |
+                    |   /*      ---------------->  web x N (Next.js)          |-> Redis 7                 |
+                    |                              migrate (one-shot)         |-> S3 store (optional)     |
+                    |                              backup (daily pg_dump)     |-> SMTP, OIDC provider     |
+                    +-------------------------------------------------------------------------------------+
 ```
 
 | Component | Path | Responsibility |
 |---|---|---|
-| API | `apps/api` | Control-plane REST API: auth, workspaces, members, API keys, audit log |
+| API | `apps/api` | REST API and workers: auth (passwords, two-factor, single sign-on, invitations), workspaces, members, API keys, audit log, and the features below |
 | Web | `apps/web` | Dashboard. Talks only to the API through same-origin `/api` |
-| Edge | `infra/Caddyfile` | TLS termination, routing, HSTS, compression |
-| Postgres | `compose.yaml` | System of record. pgvector image is used now so RAG (Phase 7) needs no migration of infrastructure |
-| Redis | `compose.yaml` | Rate limiting today; queues, pub/sub and session fan-out later |
+| Edge | `infra/Caddyfile` | TLS termination, routing, HSTS, compression, load balancing with passive health checks over the containers Docker DNS reports |
+| Backups | `infra/backup/backup.sh` | Daily verified `pg_dump` plus recordings archive, retention, restore (see [deployment.md](deployment.md#backups)) |
+| Postgres | `compose.yaml` | System of record, including knowledge vectors (pgvector) and the work queues of every worker (`FOR UPDATE SKIP LOCKED`) |
+| Redis | `compose.yaml` | Rate limits, voice line counts, single-use tokens (voice, password reset, two-factor challenges, single sign-on state), reply locks, tool confirmations, budget cache |
+| Accounts | `apps/api/app/services/{auth,mfa,sso,invitations}.py`, `apps/api/app/mail` | Sessions, TOTP, OpenID Connect, invitations, outgoing email (see [accounts.md](accounts.md)) |
+| Recordings storage | `apps/api/app/storage` | Local folder or S3-compatible object storage (AWS Signature V4 client) |
 | Agents | `apps/api/app/agents` | Agent configuration schema, prompt compiler, templates (see [agents.md](agents.md)) |
 | Voice engine | `apps/api/app/voice` | pipecat 1.12 pipelines behind our own WebSocket protocol, provider mapping, turn metrics (see [voice.md](voice.md)) |
 | Knowledge | `apps/api/app/knowledge` | Text extraction, chunking, embedding worker, hybrid pgvector + full-text search, runtime for chat and voice (see [knowledge.md](knowledge.md)) |
@@ -41,7 +44,7 @@ The browser never calls the API on a different origin. In development Next.js re
 
 * Session cookies are first-party (`SameSite=Lax`, `HttpOnly`, `Secure`).
 * No CORS is required for the dashboard (the CORS allowlist exists for other trusted origins).
-* Provider credentials, when they arrive in Phase 2, stay server-side.
+* Provider credentials stay server-side; the browser never sees a provider key.
 
 ### API layering
 
@@ -98,15 +101,18 @@ The reference project (used only for concepts) informed the scope. Decisions we 
 
 | Topic | Reference approach | Our approach and reason |
 |---|---|---|
-| Voice pipeline | Vendored fork of pipecat as a git submodule | Upstream pipecat as a pinned dependency behind our own adapter interfaces (Phase 4). Avoids carrying a fork; keeps provider logic replaceable |
+| Voice pipeline | Vendored fork of pipecat as a git submodule | Upstream pipecat as a pinned dependency behind our own adapter interfaces. Avoids carrying a fork; keeps provider logic replaceable |
 | TLS | nginx with manually managed certificates | Caddy with automatic certificates and HTTP/3 |
 | Tenancy | Organization-centric | Workspace-scoped everything, including API keys, enforced in one dependency |
 | Provider integration | Per-vendor SDKs inside the voice pipeline | Thin HTTP adapters behind interfaces plus a capability catalog; one error model, egress-checked, testable |
 | Security | Added incrementally | Hashed opaque tokens, origin checks, rate limits and audit trail from day one |
 | Branding | n/a | Product name lives in one constant per app (`brand.py`, `brand.ts`) |
 
-## Planned evolution
+## Scaling
 
-| Phase | Adds | Architectural impact |
-|---|---|---|
-| 11 | Hardening | Invitations, SSO, backups, horizontal scaling |
+Every API process is identical and keeps no state of its own between requests, so the API scales
+by adding processes (`WEB_CONCURRENCY`) and containers (`--scale api=N`); see
+[deployment.md](deployment.md#scaling-out) and the measurements in
+[load-testing.md](load-testing.md). Background workers run in every process and claim work
+with row locks, so adding processes adds worker capacity too. A voice call is one WebSocket and
+stays on the process that accepted it.

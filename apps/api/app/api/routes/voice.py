@@ -163,7 +163,11 @@ async def voice_socket(websocket: WebSocket, token: str = "") -> None:
     responses={200: {"content": {"audio/wav": {"schema": {"type": "string", "format": "binary"}}}}},
 )
 async def get_recording(
-    conversation_id: uuid.UUID, ctx: ViewerCtx, request: Request, service: ConversationServiceDep
+    conversation_id: uuid.UUID,
+    ctx: ViewerCtx,
+    request: Request,
+    service: ConversationServiceDep,
+    db: DbDep,
 ) -> StreamingResponse:
     conversation = await service.get(ctx.workspace, conversation_id)
     if not conversation.recording_path:
@@ -175,6 +179,7 @@ async def get_recording(
         raise NotFoundError("Recording not found") from exc
     except S3Error as exc:
         raise BadGatewayError(str(exc), code="storage_unavailable") from exc
+    await db.commit()  # don't hold a pooled connection while the file downloads
     return StreamingResponse(
         chunks,
         media_type="audio/wav",

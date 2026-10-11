@@ -39,6 +39,7 @@ Mistral, Deepgram, ElevenLabs and Cartesia.
 | Analytics | Usage, response times, tool use and estimated costs; monthly budgets with email alerts and an optional hard limit; CSV export; OpenTelemetry export |
 | Developer platform | REST API with API keys, Python and TypeScript SDKs, signed outbound webhooks with retries |
 | Storage and security | Recordings on local disk or any S3-compatible store, encryption key rotation, Content Security Policy, rate limits |
+| Operations | Daily verified backups with one-command restore, several API containers behind the proxy, a load test tool |
 
 ## Project status
 
@@ -56,15 +57,18 @@ The platform is built in phases. Each phase ships a working system.
 | 8 | Telephony: inbound and outbound calls, campaigns | Done |
 | 9 | Observability: usage, costs, OpenTelemetry | Done |
 | 10 | Public API, SDKs, webhooks | Done |
-| 11 | Production hardening | **In progress** |
+| 11 | Production hardening: accounts, backups, scale-out, load tests, security review | Done |
 
-Phase 11 so far: invitations, password reset, two-factor sign-in, single sign-on, budgets,
-webhook auto-disable, tool confirmation and allowed hosts, Groq/Mistral/Azure OpenAI, knowledge
-tags/refresh/OCR, phone keypad/transfer/voicemail/cost, workflow insights, S3 recordings,
-key rotation and a Content Security Policy.
+Phase 11 added invitations, password reset, two-factor sign-in, single sign-on, monthly
+budgets, CSV export, webhook agent filters and auto-disable, tool confirmation and allowed
+hosts, Groq/Mistral/Azure OpenAI, knowledge tags/scheduled refresh/OCR, phone keypad/transfer/
+answering machines/cost, workflow insights, S3 recordings, key rotation, a Content Security
+Policy, daily backups with restore, running several API containers, load tests and a security
+review.
 
-Still to do in Phase 11: scheduled backups with a restore script, running several API servers
-behind the proxy, load tests and a security review.
+**Not built yet:** a direct SIP trunk / PBX connection, WebRTC with a TURN relay for browser
+calls, Google Gemini for voice, AWS Bedrock and Piper providers, Kubernetes manifests, and
+dashboard telemetry. Each guide lists what it does not cover.
 
 ## How it is built
 
@@ -219,7 +223,10 @@ docker compose up -d --build --wait # step 2: builds and starts everything
 | Logs | `docker compose logs -f api` |
 | Stop | `docker compose down` (data is kept) |
 | Upgrade | `git pull`, `pnpm setup:secrets`, `docker compose up -d --build --wait` |
-| Back up the database | `docker compose exec -T postgres pg_dump -U pv pv > backup.sql` |
+| Backups (daily, automatic) | `docker compose exec backup backup list` |
+| Back up now | `docker compose exec backup backup now` |
+| Restore | `docker compose stop api web`, `docker compose exec backup backup restore <name>`, `docker compose start api web` |
+| More API capacity | `docker compose up -d --scale api=3` |
 
 Keep `.env` safe and backed up: without `ENCRYPTION_KEYS` the stored provider keys cannot be
 decrypted. All settings are explained in [docs/deployment.md](docs/deployment.md).
@@ -303,8 +310,8 @@ these tabs:
 | Variables | Values filled in per conversation, such as `{{customer_name}}` |
 | Versions | Every saved version; restore an older one |
 
-Click **Save** to create a new version. Conversations always use the version that was current
-when they started.
+Click **Save draft** to keep your changes, and **Publish** to turn them into a new, unchangeable
+version. Every conversation records which version it used.
 
 ### 5. Talk to the agent
 
@@ -399,7 +406,9 @@ More: [docs/troubleshooting.md](docs/troubleshooting.md).
 |---|---|
 | [architecture.md](docs/architecture.md) | How the parts fit together |
 | [development.md](docs/development.md) | Working on the code |
-| [deployment.md](docs/deployment.md) | Docker deployment and every setting |
+| [deployment.md](docs/deployment.md) | Docker deployment, every setting, backups, scaling, email, storage |
+| [accounts.md](docs/accounts.md) | Invitations, roles, two-factor sign-in, single sign-on |
+| [load-testing.md](docs/load-testing.md) | Load test tool and measured capacity |
 | [local-ai.md](docs/local-ai.md) | Free local models and measured speeds |
 | [providers.md](docs/providers.md) | Supported AI providers |
 | [agents.md](docs/agents.md) | Agent builder and playground |
@@ -410,7 +419,7 @@ More: [docs/troubleshooting.md](docs/troubleshooting.md).
 | [telephony.md](docs/telephony.md) | Phone numbers and campaigns |
 | [observability.md](docs/observability.md) | Analytics, costs, OpenTelemetry |
 | [api.md](docs/api.md), [sdk.md](docs/sdk.md), [webhooks.md](docs/webhooks.md) | Developer platform |
-| [security.md](docs/security.md) | Security design |
+| [security.md](docs/security.md) | Security design and the latest security review |
 | [contributing.md](docs/contributing.md) | Contributing |
 
 ## License

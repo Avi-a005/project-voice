@@ -4,9 +4,16 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Request, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 
-from app.api.deps import DbDep, PrincipalDep, SettingsDep, UserDep, client_ip
+from app.api.deps import (
+    DbDep,
+    PrincipalDep,
+    SettingsDep,
+    UserDep,
+    client_ip,
+    rate_limit_secret_checks,
+)
 from app.schemas.auth import (
     AccountUpdate,
     MfaCode,
@@ -25,6 +32,8 @@ from app.services.auth import AuthService
 from app.services.mfa import MfaService
 
 router = APIRouter(prefix="/account", tags=["account"])
+# Endpoints that check a password or a two-factor code get the sign-in rate limit.
+GUESS_LIMIT = [Depends(rate_limit_secret_checks)]
 
 
 @router.patch("", summary="Change your display name")
@@ -37,7 +46,11 @@ async def update_account(
     return UserOut.model_validate(user)
 
 
-@router.post("/password", summary="Change (or set) your password; signs out other sessions")
+@router.post(
+    "/password",
+    summary="Change (or set) your password; signs out other sessions",
+    dependencies=GUESS_LIMIT,
+)
 async def change_password(
     body: PasswordChange,
     request: Request,
@@ -98,6 +111,7 @@ async def setup_mfa(
 @router.post(
     "/mfa/enable",
     summary="Confirm a code from the app; turns two-factor on and returns recovery codes",
+    dependencies=GUESS_LIMIT,
 )
 async def enable_mfa(
     body: MfaCode,
@@ -117,6 +131,7 @@ async def enable_mfa(
     "/mfa/disable",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Turn two-factor sign-in off (password plus a code or recovery code)",
+    dependencies=GUESS_LIMIT,
 )
 async def disable_mfa(
     body: MfaDisable, request: Request, user: UserDep, db: DbDep, settings: SettingsDep
@@ -127,7 +142,7 @@ async def disable_mfa(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.post("/mfa/recovery-codes", summary="Replace your recovery codes")
+@router.post("/mfa/recovery-codes", summary="Replace your recovery codes", dependencies=GUESS_LIMIT)
 async def regenerate_recovery_codes(
     body: MfaCode, request: Request, user: UserDep, db: DbDep, settings: SettingsDep
 ) -> RecoveryCodesOut:

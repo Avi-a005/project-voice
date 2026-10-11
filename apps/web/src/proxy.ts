@@ -4,12 +4,24 @@ const SESSION_COOKIE = "pv_session";
 // Pages that work without a session (sign-in, sign-up, invitations, password reset).
 const PUBLIC_PATHS = ["/login", "/signup", "/invite", "/forgot-password", "/reset-password"];
 
+/**
+ * Where the browser opens voice WebSockets, besides this host: the same rule as
+ * voiceSocketUrl() in lib/voice-client.ts. A configured NEXT_PUBLIC_VOICE_WS_ORIGIN, or
+ * the API on 127.0.0.1:8000 when the dashboard runs on port 3000 without the proxy
+ * (development), because the Next.js server does not forward WebSockets.
+ */
+export function voiceSocketOrigin(host: string, configured = process.env.NEXT_PUBLIC_VOICE_WS_ORIGIN): string | null {
+  if (configured) return configured.replace(/\/$/, "");
+  return host.endsWith(":3000") ? "ws://127.0.0.1:8000" : null;
+}
+
 /** Content Security Policy with a fresh nonce per request (inline scripts need it). */
 export function contentSecurityPolicy(
   nonce: string,
   host: string,
   dev: boolean,
   secure = true,
+  voiceOrigin: string | null = voiceSocketOrigin(host),
 ): string {
   return [
     "default-src 'self'",
@@ -20,7 +32,7 @@ export function contentSecurityPolicy(
     "media-src 'self' blob:",
     "font-src 'self'",
     // Same-origin API calls plus the voice WebSocket on this host.
-    "connect-src 'self' " + (secure ? "wss://" : "ws://") + host,
+    "connect-src 'self' " + (secure ? "wss://" : "ws://") + host + (voiceOrigin ? " " + voiceOrigin : ""),
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",

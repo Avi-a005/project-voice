@@ -280,6 +280,26 @@ async def test_change_password_and_sessions(
     assert renamed.json()["display_name"] == "Ada L."
 
 
+async def test_password_guesses_with_a_session_are_limited(
+    client: AsyncClient, register: RegisterFn
+) -> None:
+    # A stolen session must not allow guessing the current password at the API rate.
+    await register(client)
+    statuses = [
+        (
+            await client.post(
+                "/v1/account/password",
+                json={"current_password": f"guess-{i}", "new_password": "x" * 12},
+            )
+        ).status_code
+        for i in range(11)
+    ]
+    assert statuses[:10] == [400] * 10  # wrong current password
+    assert statuses[10] == 429
+    # The limit is per user and also covers the two-factor endpoints.
+    assert (await client.post("/v1/account/mfa/enable", json={"code": "000000"})).status_code == 429
+
+
 # --- Two-factor sign-in ----------------------------------------------------------------
 
 

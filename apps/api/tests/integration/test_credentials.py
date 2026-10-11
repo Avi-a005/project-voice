@@ -36,7 +36,7 @@ async def test_catalog_lists_providers(client: AsyncClient, register: RegisterFn
     await register(client)
     catalog = {p["slug"]: p for p in (await client.get("/v1/providers")).json()}
     assert set(catalog) == {
-        "openai", "anthropic", "google", "openai_compatible",
+        "openai", "anthropic", "google", "openai_compatible", "groq", "mistral", "azure_openai",
         "deepgram", "whisper_compatible", "elevenlabs", "cartesia", "openai_compatible_tts",
         "twilio", "telnyx", "vonage",
     }  # fmt: skip

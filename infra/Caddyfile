@@ -1,15 +1,41 @@
 # Project Voice edge proxy. Automatic HTTPS for $DOMAIN (Let's Encrypt), or a
 # locally-trusted internal certificate when DOMAIN=localhost.
+#
+# The API and dashboard can run as several containers
+# (docker compose up -d --scale api=3). Caddy finds every running container through
+# Docker's DNS every few seconds and spreads requests across them. A container that
+# fails is skipped for 30 s; a request whose container cannot be reached is retried
+# on another one for up to 5 s, so restarts and rolling updates are not visible to users.
 {$DOMAIN:localhost} {
 	encode zstd gzip
 
-	# API: strip the /api prefix, forward to the FastAPI service.
+	# API: strip the /api prefix, forward to the FastAPI containers.
 	handle_path /api/* {
-		reverse_proxy api:8000
+		reverse_proxy {
+			dynamic a api 8000 {
+				refresh 5s
+			}
+			# Voice calls are long WebSocket connections: send new ones to the least busy container.
+			lb_policy least_conn
+			lb_try_duration 5s
+			lb_try_interval 250ms
+			fail_duration 30s
+			max_fails 3
+			unhealthy_status 502 503 504
+			# Keep open voice calls alive for a while when Caddy reloads its config.
+			stream_close_delay 5m
+		}
 	}
 
 	handle {
-		reverse_proxy web:3000
+		reverse_proxy {
+			dynamic a web 3000 {
+				refresh 5s
+			}
+			lb_policy round_robin
+			lb_try_duration 5s
+			fail_duration 30s
+		}
 	}
 
 	header {

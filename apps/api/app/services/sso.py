@@ -69,8 +69,14 @@ class SsoResult:
 
 
 def safe_next(path: str | None) -> str:
-    """Only same-site relative paths ("/agents"), never "//evil" or "https://..."."""
+    """Only same-site relative paths ("/agents"), never "//evil" or "https://...".
+
+    Control characters are refused too: browsers drop tabs and newlines from URLs,
+    which would turn "/\\t/evil.com" into "//evil.com".
+    """
     if not path or not path.startswith("/") or path.startswith("//") or "\\" in path:
+        return "/"
+    if any(ord(c) < 32 or ord(c) == 127 for c in path):
         return "/"
     return path[:500]
 

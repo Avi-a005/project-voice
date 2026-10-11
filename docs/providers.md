@@ -1,18 +1,21 @@
 # Providers
 
 Providers are the external services agents use: language models (LLM), speech-to-text (STT)
-and text-to-speech (TTS). A workspace stores one or more **credentials** per provider; agents
-(Phase 3) will reference credentials, never raw keys.
+and text-to-speech (TTS), plus embeddings for knowledge bases and phone providers. A workspace
+stores one or more **credentials** per provider; agents reference credentials, never raw keys.
 
 ## Supported providers
 
 | Provider | Slug | Kinds | Default models | Notes |
 |---|---|---|---|---|
-| OpenAI | `openai` | LLM, STT, TTS | STT `gpt-4o-mini-transcribe`, TTS `gpt-4o-mini-tts` | One key covers all three kinds |
+| OpenAI | `openai` | LLM, STT, TTS, embeddings | STT `gpt-4o-mini-transcribe`, TTS `gpt-4o-mini-tts` | One key covers every kind |
 | Anthropic | `anthropic` | LLM | (choose from list) | `anthropic-version: 2023-06-01` |
 | Google Gemini | `google` | LLM | (choose from list) | Key sent in `x-goog-api-key` header, never in URLs |
-| OpenAI-compatible LLM | `openai_compatible` | LLM | (choose from list) | vLLM, Ollama, LM Studio, llama.cpp, OpenRouter; requires base URL, key optional |
-| Deepgram | `deepgram` | STT | `nova-3` | Pre-recorded transcription; streaming arrives with Phase 4 |
+| OpenAI-compatible LLM | `openai_compatible` | LLM, embeddings | (choose from list) | vLLM, Ollama, LM Studio, llama.cpp, OpenRouter; requires base URL, key optional |
+| Groq | `groq` | LLM, STT | STT `whisper-large-v3-turbo` | Very fast hosted open models (Llama, Qwen, GPT-OSS); also usable for voice |
+| Mistral AI | `mistral` | LLM, embeddings | embeddings `mistral-embed` | Mistral's own models |
+| Azure OpenAI | `azure_openai` | LLM, embeddings | (your deployment names) | Resource endpoint (`https://NAME.openai.azure.com`) + key; uses Azure's OpenAI-compatible v1 API; the model field is the **deployment name** |
+| Deepgram | `deepgram` | STT | `nova-3` | Pre-recorded transcription for previews; streaming in voice calls |
 | Whisper-compatible STT | `whisper_compatible` | STT | (configured) | speaches, LocalAI, whisper.cpp server; requires base URL and model |
 | ElevenLabs | `elevenlabs` | TTS | `eleven_multilingual_v2` | MP3 44.1 kHz |
 | Cartesia | `cartesia` | TTS | `sonic-3.6` | API version `2026-08-14` |
@@ -57,13 +60,13 @@ Adapters use plain HTTP (httpx) rather than vendor SDKs: one timeout and retry p
 error model, guaranteed egress checks, and full testability. LLM streaming yields
 `TextDelta`, `Usage` and `Finish` events uniformly across vendors.
 
-Adapter interfaces used by later phases:
+Adapter interfaces and where they are used:
 
 | Method | Used by |
 |---|---|
-| `LLMProvider.stream_chat()` | Phase 3 text playground and agent runtime |
-| `STTProvider.transcribe()` | Batch transcription; real-time STT is added in Phase 4 |
-| `TTSProvider.synthesize()` | Voice preview today; agent speech in Phase 4 |
+| `LLMProvider.stream_chat()` | Text conversations and the agent runtime |
+| `STTProvider.transcribe()` | Batch transcription (tests and previews); voice calls use pipecat's streaming services |
+| `TTSProvider.synthesize()` | Voice previews; voice calls use pipecat's streaming services |
 
 ## Reasoning models
 
@@ -104,7 +107,7 @@ for the key in an interactive terminal; the key is never accepted as an argument
 
 ## Tool calling
 
-Tool calling (Phase 5) is implemented in all LLM adapters: OpenAI and compatible servers
+Tool calling is implemented in all LLM adapters: OpenAI and compatible servers
 (`tools` / streamed `tool_calls`), Anthropic (`tool_use` / `tool_result` blocks) and Gemini
 (`functionDeclarations` with `parametersJsonSchema`; thought signatures are sent back with the
 call history). Whether a given model actually calls tools well depends on the model.
@@ -112,9 +115,11 @@ call history). Whether a given model actually calls tools well depends on the mo
 ## Embeddings
 
 OpenAI (`text-embedding-3-small`), Google Gemini (`gemini-embedding-001`, query/document task
-types) and OpenAI-compatible servers (Ollama: `qwen3-embedding:0.6b`) provide embeddings for
-knowledge bases ([knowledge.md](knowledge.md)).
+types), Mistral (`mistral-embed`), Azure OpenAI (an embedding deployment) and OpenAI-compatible
+servers (Ollama: `qwen3-embedding:0.6b`) provide embeddings for knowledge bases
+([knowledge.md](knowledge.md)).
 
-## Planned
+## Not built yet
 
-* Later: Azure OpenAI, AWS Bedrock, Groq, Mistral, self-hosted TTS (Piper, Kokoro).
+AWS Bedrock and Piper (self-hosted text-to-speech). Kokoro, the recommended free voice, works
+today as an OpenAI-compatible TTS server ([local-ai.md](local-ai.md)).

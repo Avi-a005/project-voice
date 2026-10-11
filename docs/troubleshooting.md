@@ -99,6 +99,22 @@ use your own reverse proxy (see deployment.md).
 **Readiness is 503.** `docker compose logs api` shows which dependency is failing. Check
 `docker compose ps` for unhealthy `postgres` or `redis`.
 
+**The `backup` service is unhealthy.** Its last backup failed: `docker compose logs backup`
+shows why, and `docker compose exec backup backup list` the last result. Run
+`docker compose exec backup backup now` after fixing it.
+
+**Restore says "other connection(s) to the database".** Stop the app first:
+`docker compose stop api web`, restore, then `docker compose start api web`.
+
+**"sorry, too many clients already" in the API logs after adding containers.** The containers
+together may open more database connections than Postgres allows. Raise
+`POSTGRES_MAX_CONNECTIONS` or lower `WEB_CONCURRENCY` / `DB_POOL_SIZE`
+(see [deployment.md](deployment.md#scaling-out)).
+
+**Recordings fail with "storage_unavailable".** The S3 store cannot be reached or refused the
+request: check `S3_ENDPOINT`, the keys, `S3_PATH_STYLE` (true for MinIO/RustFS) and the clock
+(signatures are time-bound).
+
 ## Tools
 
 **A tool test says "Blocked" / `egress_blocked`.** The tool URL resolves to a private,
@@ -135,14 +151,33 @@ the dashboard with (for example `https://voice.example.com`).
 **"The local MCP server ... is not configured".** The tool references a name that is no longer
 in `MCP_STDIO_CONFIG`. Restore the entry or pick another server.
 
+## Sign-in and accounts
+
+| Symptom | Fix |
+|---|---|
+| Invitations and password resets send no email; **Forgot password?** is missing | Set up `SMTP_HOST` ([deployment.md](deployment.md#email)). Invitation links can still be copied from the invite dialog |
+| "This invitation is for <email>. Sign in with that account." | Sign in with the invited address, or ask for a new invitation |
+| "This workspace requires two-factor sign-in" | Turn it on under **Account → Two-factor sign-in**, then sign out and in again |
+| Lost the authenticator app | Sign in with a recovery code instead of a code, then turn two-factor off and on again |
+| The single sign-on button is missing | `OIDC_ISSUER`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` must all be set; restart the API |
+| Single sign-on: "provider has not verified your email" | The provider does not send `email_verified` (Entra ID): set `OIDC_REQUIRE_VERIFIED_EMAIL=false` and limit `OIDC_ALLOWED_DOMAINS` |
+| Single sign-on: redirect URI mismatch at the provider | Register exactly `https://YOUR-DOMAIN/api/v1/auth/sso/callback` (`PUBLIC_URL` decides the domain) |
+| "Too many requests" on the Account page | Password and code checks are limited to 10 a minute per user; wait a minute |
+| The dashboard works on this PC but not from another device | See [development.md](development.md#other-devices-on-your-network) |
+
 ## Knowledge bases
 
 **Searches take seconds and replies are slow with Ollama.** The embedding model and the chat
 model do not fit on the GPU together, so Ollama swaps them every turn. Run the embedding model
 on the CPU (`qwen3-embedding-cpu`, see [knowledge.md](knowledge.md#free-local-setup-ollama)).
 
-**A PDF fails with "no text layer".** It is a scanned image; OCR is not supported. Export it as
-text or Word, or paste the text.
+**A scan or image fails with "OCR is not available on this server".** Install Tesseract where
+the API runs (the Docker image has it; for development see
+[development.md](development.md#ocr)). Text in other languages needs `OCR_LANGUAGES` and the
+language's data package.
+
+**A scheduled web page shows "Re-import failed".** The site could not be fetched at the last
+check; the previous passages stay in use and the next check follows the schedule.
 
 **A document stays in Indexing.** The worker runs inside the API; check the API logs. Documents
 stuck after a crash are picked up again after 10 minutes.
@@ -170,6 +205,7 @@ More in [telephony.md](telephony.md#troubleshooting).
 
 | Symptom | Fix |
 |---|---|
+| "This workspace reached its monthly limit" | The workspace has a hard monthly limit; an admin can raise it in **Analytics → Monthly limits** |
 | Analytics shows "No price" or "Some usage has no price yet" | Set prices on the Providers page (dollar button); use 0 for free or self-hosted services |
 | Speech-to-text or embedding amounts are marked *Estimated* | The provider did not report usage; the platform measured caller speech or estimated tokens from text length |
 | Nothing arrives in Grafana | Set `OTEL_EXPORTER_OTLP_ENDPOINT` (inside Docker `http://otel-lgtm:4318`), start the `observability` profile and restart the API; metrics are exported every 15 s |
@@ -182,5 +218,7 @@ More in [telephony.md](telephony.md#troubleshooting).
 | Deliveries fail with "Blocked: ..." | The URL points at a private or internal address; use a public URL, or set `WEBHOOK_ALLOW_PRIVATE_NETWORKS=true` for internal receivers |
 | Your server rejects every signature | Verify against the raw request body (not re-serialized JSON) and the secret shown when the webhook was created or last rotated; check your server clock (5-minute window) |
 | The same event arrives twice | Deliveries are retried until your endpoint answers 2xx within 10 s; store processed event ids |
+| An endpoint shows "Turned off automatically" | Every delivery failed for `WEBHOOK_AUTO_DISABLE_DAYS` days; fix the receiver and turn the endpoint on again |
+| Events of some agents never arrive | The endpoint is limited to chosen agents; check **Agents** in the endpoint dialog |
 | SDK raises `AuthenticationError` / 401 `invalid_api_key` | The key was revoked or expired, or belongs to another deployment; `base_url` must include `/api` behind the proxy |
 | CI says generated SDK code is stale | Run `pnpm gen:api` and `pnpm --filter @project-voice/sdk gen` and commit the result |

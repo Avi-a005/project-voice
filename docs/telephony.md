@@ -10,9 +10,12 @@ recording, per-turn latency). Three phone providers are supported:
 | Telnyx | Call Control app webhook; answered through the API with streaming | REST `/v2/calls` with `stream_url` | 8 kHz PCMU (RTP mode) | Ed25519 signature with the account public key, 5 minute window |
 | Vonage | Application answer URL returns an NCCO `connect` to a WebSocket | REST `/v1/calls` (RS256 JWT) | 16 kHz linear PCM, 20 ms binary frames | Signed webhooks: HS256 JWT with the signature secret plus a SHA-256 hash of the body |
 
-Not built yet (TODO): a SIP trunk / self-hosted PBX connection (Asterisk,
-FreeSWITCH), DTMF (keypad) input, call transfer to a person, answering-machine
-detection, and per-call cost tracking (Phase 9).
+During calls the agent can read keypad presses, hand the caller to a person, and (in
+campaigns) recognise answering machines; every call shows its cost. See
+[During a call](#during-a-call).
+
+Not built yet: a direct SIP trunk or self-hosted PBX connection (Asterisk, FreeSWITCH).
+Calls go through one of the three providers above.
 
 ## How a call flows
 
@@ -117,11 +120,59 @@ phone,name,customer_name,plan
   never more than **Calls at once**, and never more than the workspace's free
   voice lines (`VOICE_SESSIONS_PER_WORKSPACE`, shared with browser voice).
 * Busy, unanswered and failed calls are retried after the retry delay until
-  **Tries per person** is used up. Answered calls count as reached.
+  **Tries per person** is used up. Answered calls count as reached (a machine counts
+  as not reached when the campaign hangs up on machines; see
+  [Answering machines](#answering-machines-campaigns)).
 * If the agent cannot take calls (for example a provider was removed) or the
   phone account is gone, the campaign pauses itself and shows why.
 * A call that never reports a status (webhooks unreachable) is marked failed
   after 3 minutes so a campaign cannot stall.
+
+## During a call
+
+Set these on the agent's **Model and voice** tab, under **Phone calls**. They only apply to
+phone calls, not to browser voice or text chats.
+
+### Keypad (DTMF)
+
+On by default. Keys the caller presses reach the agent as a message such as `Keypad: 4711#`.
+Digits pressed close together are collected; the message is sent after 2 seconds without a
+key, or at once when the caller presses `#`. The agent's instructions say what the digits are
+for, for example: "Ask for the order number; callers may type it on the keypad."
+
+### Transfer to a person
+
+Enter a **transfer number** (international format, for example `+14155550123`). The agent
+then gets a `transfer_call` function and is told to use it when the caller asks for a person
+or it cannot help. The agent says the **transfer message** ("One moment please, I am
+transferring you to a colleague."), and once it has been spoken (at most 12 seconds) the
+provider moves the call to the number; the agent leaves the call.
+
+If the provider refuses the transfer (for example a trial account that may only call verified
+numbers), the agent says "I am sorry, I could not transfer the call" and the conversation
+continues. Transferred calls show **Transferred** and the number in the calls table.
+
+### Answering machines (campaigns)
+
+Each campaign chooses what happens when a machine or voicemail answers:
+
+| Choice | What happens | Contact result |
+|---|---|---|
+| Let the agent talk (default) | No detection; the agent talks as usual | as usual |
+| Hang up and try again later | The call ends; the contact is called again after the retry delay while tries are left | `voicemail` |
+| Leave a message | The provider's voice reads your message after the beep, then hangs up | `voicemail_left` |
+
+Detection is done by the provider (Twilio `AsyncAmd`, Telnyx answering machine detection,
+Vonage advanced machine detection). It takes a few seconds, is not perfect, and some providers
+charge for it; it is only requested when the campaign uses one of the last two choices. The
+calls table shows **Machine** for calls a machine answered.
+
+### Cost per call
+
+The calls table and `GET /v1/calls` show each call's cost: the priced usage of its
+conversation (phone minutes, speech-to-text, model tokens, text-to-speech), using the prices
+you set per provider (see [observability.md](observability.md)). Calls without priced usage
+show no cost.
 
 ## Security
 

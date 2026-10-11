@@ -60,12 +60,28 @@ ended, and a trace (node entered, exit taken, decision made, tool called with st
 duration). It is returned with the conversation (`GET /v1/conversations/{id}`). The playground
 shows the current step and step changes; voice calls send `workflow` events.
 
+## How conversations went (insights)
+
+The **Workflow** tab shows how real conversations moved through the flow in the last 7, 30
+or 90 days, counting text, voice and phone conversations (the API can also limit it to one
+published version):
+
+* per step: conversations that **reached** it, how often it was entered (coming back counts
+  again), conversations that **stopped** there without finishing, and those that **ended**
+  there (End steps);
+* per connection: how often it was **taken**, so you see which way people go after a decision;
+* errors and failed tool calls per step, and the most common error messages.
+
+A step many people reach but few leave usually needs clearer instructions or a missing exit.
+API: `GET /v1/agents/{id}/workflow/insights?days=30&version=3` (up to the latest 2,000
+conversations).
+
 ## Limits
 
 * Up to 60 nodes and 150 connections per workflow; 20 automatic (Decision/Tool) nodes in a row.
 * Step exits are offered as functions, so the agent's model must support tool calling.
 
-## Planned
+## Not built yet
 
-* Transfer/hand-off nodes (Phase 8).
-* Execution inspector across conversations (Phase 9).
+A dedicated hand-off node. Hand-off to a person works today on phone calls through the agent's
+transfer number ([telephony.md](telephony.md#transfer-to-a-person)).

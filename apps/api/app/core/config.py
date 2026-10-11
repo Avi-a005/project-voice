@@ -29,6 +29,8 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
+        # compose.yaml passes optional settings as "${NAME:-}"; empty means "use the default".
+        env_ignore_empty=True,
     )
 
     env: Environment = "development"
@@ -37,6 +39,10 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+asyncpg://pv:pv@127.0.0.1:5432/pv"
     redis_url: str = "redis://127.0.0.1:6379/0"
+    # Database connections per API process: pool + overflow. Keep
+    # containers x WEB_CONCURRENCY x (pool + overflow) below Postgres max_connections.
+    db_pool_size: int = Field(default=10, ge=1, le=200)
+    db_max_overflow: int = Field(default=10, ge=0, le=200)
 
     # Root secret. Sub-keys for API-key and session-token hashing are derived from it.
     secret_key: SecretStr = SecretStr(DEV_SECRET_KEY)

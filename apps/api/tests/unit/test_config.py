@@ -22,6 +22,17 @@ def test_csv_lists_are_parsed(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.trusted_hosts == ["a.example", "b.example"]
 
 
+def test_empty_environment_values_mean_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    # compose.yaml passes unset optional settings as empty strings.
+    monkeypatch.setenv("SMTP_PORT", "")
+    monkeypatch.setenv("SMTP_HOST", "")
+    monkeypatch.setenv("OIDC_ISSUER", "")
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert settings.smtp_port == 587
+    assert settings.smtp_host is None
+    assert settings.sso_enabled is False
+
+
 def test_wildcard_origin_rejected() -> None:
     with pytest.raises(ValidationError):
         Settings(_env_file=None, allowed_origins=["*"])  # type: ignore[call-arg]

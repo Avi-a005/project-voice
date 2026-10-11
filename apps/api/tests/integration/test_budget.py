@@ -94,7 +94,8 @@ async def test_budget_alerts_and_hard_limit(
     assert await app.state.budget_monitor.tick() == 1
     assert "100%" in outbox.sent[1].subject
     await app.state.webhook_worker.drain()
-    events = [b["data"]["percent"] for b in receiver.bodies()]
+    # Deliveries run concurrently, so their arrival order is not guaranteed.
+    events = sorted(b["data"]["percent"] for b in receiver.bodies())
     assert events == [50, 100]
 
     # The guard caches for a minute; changing the budget clears the cache.

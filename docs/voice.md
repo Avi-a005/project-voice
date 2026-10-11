@@ -18,6 +18,10 @@ Browser speaker <--(24 kHz PCM + JSON events)--
   timings of every agent reply.
 * **Recording:** off by default. When enabled per agent, the call is saved as stereo WAV
   (caller left, agent right) and can be played from the playground or downloaded via the API.
+  Recordings are kept in the `recordings` volume, or in any S3-compatible object store
+  (AWS S3, Cloudflare R2, Backblaze B2, MinIO, RustFS) with `RECORDINGS_STORAGE=s3`; see
+  [deployment.md](deployment.md#call-recordings-in-object-storage). Deleting a workspace deletes
+  its recordings too.
 
 ## Latency for every reply
 
@@ -66,8 +70,8 @@ Starting a call checks the whole setup first and explains what is missing.
 | Ollama / OpenAI-compatible LLM | yes | yes (qwen3:4b-instruct, llama3.1:8b) |
 | speaches (Whisper) | yes | yes (GPU and CPU) |
 | Kokoro-FastAPI | yes | yes (CPU) |
-| OpenAI, Anthropic, Deepgram, ElevenLabs, Cartesia | wired through pipecat services | not yet: needs your API keys |
-| Google Gemini | not yet for voice (text playground only) | |
+| OpenAI, Anthropic, Groq, Mistral, Azure OpenAI, Deepgram, ElevenLabs, Cartesia | wired through pipecat services | not tested live: needs your API keys |
+| Google Gemini | not built for voice yet (text conversations only) | |
 
 ## Self-hosted speech services
 
@@ -104,9 +108,10 @@ Connect to `wss://<host>/api/v1/voice/ws?token=<token>`. Binary messages are 16-
 used tools (see [tools.md](tools.md)). Close codes: 4401 invalid or used token, 4403 origin not allowed, 4422 setup
 incomplete, 4429 too many calls.
 
-## Limits and planned work
+## Limits
 
-* WebSocket transport works on localhost, LANs and through the HTTPS proxy. Calls across poor
-  networks will benefit from WebRTC with a TURN relay (planned with telephony, Phase 8).
+* Browser calls use a WebSocket, which works on localhost, LANs and through the HTTPS proxy.
+  Not built yet: WebRTC with a TURN relay, which would help calls over poor mobile networks.
+* Browsers allow the microphone only on `localhost` or HTTPS pages.
 * Phone calls reuse the same voice engine with the phone provider's media stream as the
   transport (Twilio, Telnyx, Vonage); see [telephony.md](telephony.md).

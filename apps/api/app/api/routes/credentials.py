@@ -9,6 +9,7 @@ from fastapi.responses import StreamingResponse
 from app.api.deps import (
     AdminCtx,
     CredentialServiceDep,
+    DbDep,
     MemberCtx,
     rate_limit_provider_ops,
 )
@@ -149,11 +150,13 @@ async def preview_speech(
     body: SpeechPreviewRequest,
     ctx: MemberCtx,
     service: CredentialServiceDep,
+    db: DbDep,
 ) -> StreamingResponse:
     credential = await service.get(ctx.workspace, credential_id)
     stream = await service.speech(
         credential, SpeechRequest(text=body.text, voice=body.voice, model=body.model)
     )
+    await db.commit()  # don't hold a pooled connection while the audio streams
     return StreamingResponse(stream.chunks, media_type=stream.content_type)
 
 

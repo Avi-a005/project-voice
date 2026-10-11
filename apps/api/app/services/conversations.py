@@ -326,6 +326,9 @@ class ConversationService:
             self.db.add(message)
             await self.db.commit()
             await self.db.refresh(message)
+            # End the read transaction the refresh opened: the request session lives until
+            # the streamed reply finishes, and must not hold a pooled connection that long.
+            await self.db.commit()
             return message
         except BaseException:
             await self.redis.delete(self._lock_key(conversation.id))

@@ -19,5 +19,14 @@ test("pages load under the content security policy", async ({ page }) => {
     await page.goto(path);
     await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
   }
+  // The agent editor and the workflow canvas (inline styles, drag handles).
+  await page.goto("/agents");
+  await page.getByRole("button", { name: "New agent" }).first().click();
+  await page.getByLabel("Agent name").fill("Csp agent");
+  await page.getByRole("button", { name: "Create agent" }).click();
+  await page.getByRole("tab", { name: "Workflow" }).click();
+  await page.getByRole("tab", { name: "Model and voice" }).click();
+  await page.getByRole("tab", { name: "Versions" }).click();
+  await expect(page.getByText("Not published yet")).toBeVisible();
   expect(violations).toEqual([]);
 });

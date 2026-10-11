@@ -22,9 +22,14 @@ WORKDIR /app
 COPY --from=builder --chown=pv:pv /app /app
 RUN mkdir -p /app/data/recordings && chown -R pv:pv /app/data
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+# Processes per container (uvicorn reads WEB_CONCURRENCY). Scale out further with
+# more containers: docker compose up -d --scale api=3
+ENV WEB_CONCURRENCY=2
 USER pv
 EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
   CMD ["python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2).status == 200 else 1)"]
 # Proxy headers are trusted from the internal network (Caddy) to get real client IPs.
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*", "--no-access-log", "--workers", "2"]
+# A worker is restarted only after 30 s without answering (default 5 s): restarting
+# drops every voice call on it, so short stalls under heavy load must not trigger it.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*", "--no-access-log", "--timeout-worker-healthcheck", "30"]

@@ -12,8 +12,20 @@ describe("safeNextPath", () => {
   it("allows relative paths", () => {
     expect(safeNextPath("/settings/members?x=1")).toBe("/settings/members?x=1");
   });
-  it.each([null, "", "https://evil.example", "//evil.example", "/\\evil.example", "javascript:x"])(
-    "rejects %s",
+  it.each([
+    null,
+    "",
+    "https://evil.example",
+    "//evil.example",
+    "/\\evil.example",
+    "/a\\b",
+    "javascript:x",
+    "/\t/evil.example",
+    "/\n/evil.example",
+    "/\r\n/evil.example",
+    "/\u0000/evil.example",
+  ])(
+    "rejects %j",
     (value) => expect(safeNextPath(value)).toBe("/"),
   );
 });

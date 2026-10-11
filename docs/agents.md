@@ -10,7 +10,7 @@ what it knows, how it speaks, and which rules it follows.
 | Instructions | Seven sections: role, goal, personality and tone, conversation flow, knowledge, rules and boundaries, ending the conversation |
 | Opening line | Said first when a conversation starts (empty: the user speaks first) |
 | Model | A provider credential with the LLM kind, a model name, temperature and max reply length |
-| Voice | A text-to-speech credential and voice (previewable now; used by real-time voice in Phase 4) |
+| Voice | A text-to-speech credential and voice (preview it before choosing; used by browser voice and phone calls) |
 | Variables | Named values such as `business_name`, each with a default, inserted with `{{name}}` |
 | Language and timezone | Reply language and the zone used for the current date and time |
 
@@ -94,6 +94,8 @@ See [api.md](api.md): `/v1/agents`, `/v1/agent-templates`, `/v1/agents/{id}/publ
 `/v1/agents/{id}/prompt-preview`, `/v1/agents/{id}/conversations` and the streaming
 `/v1/conversations/{id}/messages` endpoint.
 
-## Planned
+## Phone calls
 
-Telephony (Phase 8).
+The same agent answers phone numbers and runs campaigns. Phone-only settings (keypad input,
+transfer to a person) are on the **Model and voice** tab under **Phone calls**; see
+[telephony.md](telephony.md#during-a-call).

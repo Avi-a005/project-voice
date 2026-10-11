@@ -5,6 +5,7 @@ import { useEffect, type ReactNode } from "react";
 
 import { CommandPalette } from "@/components/shell/command-palette";
 import { Sidebar } from "@/components/shell/sidebar";
+import { WorkspaceGate } from "@/components/shell/workspace-gate";
 import { Spinner } from "@/components/ui/spinner";
 import { ApiError } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/errors";
@@ -56,7 +57,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       <div className="flex min-h-dvh">
         <Sidebar me={me.data} />
         <main className="h-dvh flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-5xl px-8 py-8">{children}</div>
+          <div className="mx-auto w-full max-w-5xl px-8 py-8">
+            <WorkspaceGate>{children}</WorkspaceGate>
+          </div>
         </main>
       </div>
       <CommandPalette />

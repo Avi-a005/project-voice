@@ -2,6 +2,9 @@
 #   pnpm setup:secrets        # creates .env with generated secrets
 #   docker compose up -d --build
 # Then open https://$DOMAIN (https://localhost by default).
+#
+# More API containers:   docker compose up -d --scale api=3
+# Backups:               docker compose exec backup backup list   (see docs/deployment.md)
 name: project-voice
 
 x-api-env: &api-env
@@ -10,6 +13,10 @@ x-api-env: &api-env
   LOG_LEVEL: ${LOG_LEVEL:-INFO}
   DATABASE_URL: postgresql+asyncpg://pv:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/pv
   REDIS_URL: redis://redis:6379/0
+  # Connections per API process (pool + overflow). Keep
+  # API containers x WEB_CONCURRENCY x 20 below POSTGRES_MAX_CONNECTIONS.
+  DB_POOL_SIZE: ${DB_POOL_SIZE:-}
+  DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-}
   SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
   ALLOWED_ORIGINS: https://${DOMAIN:-localhost}
   TRUSTED_HOSTS: ${DOMAIN:-localhost},api,127.0.0.1
@@ -24,6 +31,37 @@ x-api-env: &api-env
   PUBLIC_URL: ${PUBLIC_URL:-}
   TELEPHONY_PUBLIC_URL: ${TELEPHONY_PUBLIC_URL:-}
   OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+  WEBHOOK_ALLOW_PRIVATE_NETWORKS: ${WEBHOOK_ALLOW_PRIVATE_NETWORKS:-false}
+  WEBHOOK_AUTO_DISABLE_DAYS: ${WEBHOOK_AUTO_DISABLE_DAYS:-}
+  CHAT_MESSAGES_PER_MINUTE: ${CHAT_MESSAGES_PER_MINUTE:-}
+  KNOWLEDGE_MAX_UPLOAD_BYTES: ${KNOWLEDGE_MAX_UPLOAD_BYTES:-}
+  OCR_LANGUAGES: ${OCR_LANGUAGES:-}
+  # Sign-in: invitations, email + password, single sign-on (OpenID Connect).
+  PASSWORD_LOGIN: ${PASSWORD_LOGIN:-true}
+  INVITATION_TTL_DAYS: ${INVITATION_TTL_DAYS:-}
+  OIDC_ISSUER: ${OIDC_ISSUER:-}
+  OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+  OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+  OIDC_DISPLAY_NAME: ${OIDC_DISPLAY_NAME:-}
+  OIDC_ALLOW_SIGNUP: ${OIDC_ALLOW_SIGNUP:-}
+  OIDC_ALLOWED_DOMAINS: ${OIDC_ALLOWED_DOMAINS:-}
+  OIDC_REQUIRE_VERIFIED_EMAIL: ${OIDC_REQUIRE_VERIFIED_EMAIL:-}
+  # Outgoing email (invitations, password resets, alerts). Empty SMTP_HOST = no email.
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-}
+  SMTP_SECURITY: ${SMTP_SECURITY:-}
+  SMTP_USERNAME: ${SMTP_USERNAME:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_FROM: ${SMTP_FROM:-}
+  # Call recordings: "local" (recordings volume) or "s3" (any S3-compatible store).
+  RECORDINGS_STORAGE: ${RECORDINGS_STORAGE:-local}
+  S3_ENDPOINT: ${S3_ENDPOINT:-}
+  S3_REGION: ${S3_REGION:-}
+  S3_BUCKET: ${S3_BUCKET:-}
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+  S3_PREFIX: ${S3_PREFIX:-}
+  S3_PATH_STYLE: ${S3_PATH_STYLE:-}
 
 services:
   caddy:
@@ -58,7 +96,10 @@ services:
       dockerfile: ../../infra/docker/api.Dockerfile
     image: project-voice/api:local
     restart: unless-stopped
-    environment: *api-env
+    environment:
+      <<: *api-env
+      # Processes per container. For more capacity add containers: --scale api=N.
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
     # Lets the API reach model servers on the host (e.g. Ollama) as host.docker.internal.
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -85,6 +126,8 @@ services:
   postgres:
     image: pgvector/pgvector:pg16
     restart: unless-stopped
+    # Room for several API containers (each process keeps up to 20 connections).
+    command: ["postgres", "-c", "max_connections=${POSTGRES_MAX_CONNECTIONS:-200}"]
     environment:
       POSTGRES_USER: pv
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
@@ -108,6 +151,51 @@ services:
       interval: 5s
       timeout: 3s
       retries: 30
+
+  # Daily database backups (and an archive of local call recordings), kept for
+  # BACKUP_KEEP_DAYS days in the "backups" volume. Commands: docker compose exec backup backup
+  backup:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    entrypoint: ["bash", "/usr/local/bin/backup", "schedule"]
+    environment:
+      PGHOST: postgres
+      PGUSER: pv
+      PGDATABASE: pv
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      BACKUP_TIME: ${BACKUP_TIME:-03:00}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_RECORDINGS: ${BACKUP_RECORDINGS:-true}
+    volumes:
+      - ./infra/backup/backup.sh:/usr/local/bin/backup:ro
+      - backups:/backups
+      - recordings:/recordings
+    healthcheck:
+      test: ["CMD", "bash", "/usr/local/bin/backup", "healthcheck"]
+      interval: 1m
+      timeout: 5s
+      retries: 1
+      start_period: 2m
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # --- Optional S3-compatible object storage for call recordings (RustFS) ----
+  # Start with:  docker compose --profile storage up -d
+  # and set in .env: RECORDINGS_STORAGE=s3, S3_ENDPOINT=http://rustfs:9000,
+  # S3_BUCKET=recordings, S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY = the RUSTFS_* values.
+  # The bucket is created automatically. Console: http://127.0.0.1:9001 (local only).
+  rustfs:
+    profiles: ["storage"]
+    image: rustfs/rustfs:latest
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-${S3_ACCESS_KEY_ID:-}}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-${S3_SECRET_ACCESS_KEY:-}}
+    ports:
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - rustfs-data:/data
 
   # --- Optional free, self-hosted speech services -----------------------------
   # Start with:  docker compose --profile local-ai up -d
@@ -148,6 +236,8 @@ services:
       - otel-data:/data
 
 volumes:
+  backups:
+  rustfs-data:
   otel-data:
   recordings:
   speaches-models:

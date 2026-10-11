@@ -39,17 +39,33 @@ header) when reporting issues. `429` responses carry `Retry-After`.
 |---|---|---|---|---|
 | GET | `/healthz` | none | | Liveness |
 | GET | `/readyz` | none | | Readiness (database, Redis) |
-| POST | `/v1/auth/register` | none | | Create account and first workspace; starts a session |
-| POST | `/v1/auth/login` | none | | Start a session |
+| GET | `/v1/auth/options` | none | | Sign-in methods this instance offers (password, sign-up, single sign-on, email) |
+| POST | `/v1/auth/register` | none | | Create account and first workspace (or join with `invitation_token`); starts a session |
+| POST | `/v1/auth/login` | none | | Start a session, or return an `mfa_token` when two-factor sign-in is on |
+| POST | `/v1/auth/mfa/verify` | none | | Finish signing in `{mfa_token, code}` or `{mfa_token, recovery_code}` |
+| POST | `/v1/auth/password-reset` | none | | Email a reset link `{email}` (same answer for unknown emails) |
+| POST | `/v1/auth/password-reset/confirm` | none | | Set a new password `{token, password}`; signs out every session |
+| GET | `/v1/auth/sso/start`, `/v1/auth/sso/callback` | none | | Single sign-on redirects (browser only; see [accounts.md](accounts.md#single-sign-on)) |
+| PATCH | `/v1/account` | session | | Change your display name |
+| POST | `/v1/account/password` | session | | Change or set your password; signs out other sessions |
+| GET | `/v1/account/sessions` | session | | Your active sessions |
+| DELETE | `/v1/account/sessions/{id}` | session | | Sign out one session |
+| POST | `/v1/account/sessions/revoke-others` | session | | Sign out every other session |
+| POST | `/v1/account/mfa/setup`, `/enable`, `/disable`, `/recovery-codes` | session | | Two-factor sign-in (see [accounts.md](accounts.md#two-factor-sign-in)) |
 | POST | `/v1/auth/logout` | session | | End the session |
 | GET | `/v1/auth/me` | any | | Current principal and accessible workspaces |
 | GET | `/v1/workspaces` | any | | List accessible workspaces |
 | POST | `/v1/workspaces` | session | | Create a workspace (caller becomes owner) |
 | GET | `/v1/workspace` | any | viewer | Current workspace |
-| PATCH | `/v1/workspace` | any | admin | Rename |
+| PATCH | `/v1/workspace` | any | admin | Rename; `require_mfa`; `tool_allowed_hosts` (allowed tool destinations) |
 | DELETE | `/v1/workspace` | session | owner | Delete with all contents |
 | GET | `/v1/members` | any | viewer | List members |
 | POST | `/v1/members` | session | admin | Add an existing user by email |
+| GET/POST | `/v1/invitations` | session | admin | Open invitations; invite `{email, role}` (returns the link; emailed when email is set up) |
+| POST | `/v1/invitations/{id}/resend` | session | admin | New link (the old one stops working) |
+| DELETE | `/v1/invitations/{id}` | session | admin | Revoke |
+| GET | `/v1/invitation-links/{token}` | none | | Describe an invitation (workspace, inviter, email) |
+| POST | `/v1/invitation-links/{token}/accept` | session | | Join, signed in with the invited email |
 | PATCH | `/v1/members/{user_id}` | session | admin | Change role |
 | DELETE | `/v1/members/{user_id}` | session | admin, or self | Remove or leave |
 | GET | `/v1/api-keys` | any | admin | List keys (no secrets) |
@@ -76,6 +92,7 @@ header) when reporting issues. `429` responses carry `Retry-After`.
 | GET | `/v1/agents/{id}/versions` | any | viewer | Published versions |
 | POST | `/v1/agents/{id}/versions/{n}/restore` | any | member | Copy a version into the draft |
 | POST | `/v1/agents/{id}/workflow/validate` | any | viewer | Check a workflow `{workflow?}` (draft if omitted); returns errors and warnings |
+| GET | `/v1/agents/{id}/workflow/insights` | any | viewer | How conversations moved through the workflow (`days` 1-90, `version?`) |
 | POST | `/v1/agents/{id}/prompt-preview` | any | viewer | Final prompt `{version?, variables?}` |
 | POST | `/v1/agents/{id}/conversations` | any | member | Start `{version?, variables?}` (prompt frozen at start) |
 | GET | `/v1/agents/{id}/conversations` | any | viewer | Recent conversations |
@@ -108,10 +125,12 @@ header) when reporting issues. `429` responses carry `Retry-After`.
 | POST | `/v1/knowledge-bases/{id}/search` | any | member | `{query, top_k?}` returns passages, `embed_ms`, `search_ms` |
 | GET | `/v1/tool-executions` | any | member | Traces, newest first (`tool_id`, `conversation_id`, `limit`) |
 | PUT | `/v1/credentials/{id}/prices` | any | admin | `{prices: {name: number or null}}` for cost reports (names in each provider's `price_fields`) |
+| GET/PUT | `/v1/usage/budget` | any | viewer / admin | Monthly limits, alert percentages, hard limit, and this month's usage against them |
+| GET | `/v1/usage/export` | any | viewer | Usage as CSV (`days` 1-366, `timezone`) |
 | GET | `/v1/analytics` | any | viewer | `days` (1-366), `timezone`, `agent_id`: activity, latency percentiles, calls, tools, usage and estimated cost |
 | GET | `/v1/webhooks/event-types` | any | admin | Events webhooks can subscribe to |
-| GET/POST | `/v1/webhooks` | any | admin | List; create `{url, description?, events?}` (the signing secret is returned once) |
-| GET/PATCH/DELETE | `/v1/webhooks/{id}` | any | admin | Get; change `url`, `description`, `events`, `enabled`; delete |
+| GET/POST | `/v1/webhooks` | any | admin | List; create `{url, description?, events?, agent_ids?}` (the signing secret is returned once) |
+| GET/PATCH/DELETE | `/v1/webhooks/{id}` | any | admin | Get; change `url`, `description`, `events`, `agent_ids`, `enabled`; delete |
 | POST | `/v1/webhooks/{id}/rotate-secret` | any | admin | New signing secret (returned once) |
 | POST | `/v1/webhooks/{id}/test` | any | admin | Send a `webhook.test` event now; returns the delivery |
 | GET | `/v1/webhooks/{id}/deliveries` | any | admin | Recent deliveries with status, response and payload |
@@ -203,9 +222,8 @@ methods (`place_call` in Python, `placeCall` in TypeScript). See [sdk.md](sdk.md
 * The OpenAPI schema committed at `apps/web/openapi.json` is the source of truth; CI fails when
   it, the dashboard types or the generated SDK code are out of date.
 
-## Planned
+## Not in the public schema
 
-Outbound webhooks (events sent to your systems) and generated SDKs arrive in Phase 10.
 Provider-facing telephony endpoints (`/v1/telephony/...` webhooks and the call media
-WebSocket) are signature-verified and not part of the public schema; see
-[telephony.md](telephony.md).
+WebSocket) and the single sign-on redirects are verified separately and are not part of the
+public schema; see [telephony.md](telephony.md) and [accounts.md](accounts.md).

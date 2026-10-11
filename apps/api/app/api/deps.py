@@ -165,6 +165,17 @@ async def require_user(principal: PrincipalDep) -> User:
 UserDep = Annotated[User, Depends(require_user)]
 
 
+async def rate_limit_secret_checks(
+    user: UserDep, settings: SettingsDep, limiter: LimiterDep
+) -> None:
+    """Strict per-user limit for signed-in endpoints that check a password or a code
+    (changing the password, two-factor settings), so a stolen session cannot be used
+    to guess them at the general API rate."""
+    result = await limiter.hit(f"secret-check:{user.id}", settings.auth_rate_limit_per_minute)
+    if not result.allowed:
+        raise RateLimitedError(result.retry_after_seconds)
+
+
 # --- Workspace context ---------------------------------------------------------
 
 

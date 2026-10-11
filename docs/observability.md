@@ -1,6 +1,6 @@
 # Observability: analytics, usage, costs and telemetry
 
-Phase 9 adds three things:
+The platform measures itself in three ways (plus budgets and exports, below):
 
 1. **Usage metering**: every conversation records the billable work it caused:
    model tokens, transcribed audio, spoken characters, embedding tokens and
@@ -63,6 +63,33 @@ time zone.
 Everything is computed from the platform's own records (conversations,
 messages, calls, tool traces, usage), so reports need no separate data
 pipeline and match the transcripts exactly.
+
+## Monthly budgets and alerts
+
+Admins set limits per calendar month (UTC) on the Analytics page (**Monthly limits** card):
+
+| Limit | Counts |
+|---|---|
+| Cost (USD) | Estimated cost of priced usage, from the prices above |
+| Conversations | Conversations started (text, browser voice and phone) |
+| Phone minutes | Minutes of phone calls |
+
+* **Alerts**: at the chosen percentages (default 80 and 100, up to 10 between 1 and 200) the
+  owners and admins get an email (when email is set up) and a `usage.threshold_reached`
+  webhook is sent ([webhooks.md](webhooks.md)). Each percentage alerts once a month.
+* **Hard limit** (optional): once a limit is reached, new text conversations, browser voice
+  calls and phone calls are refused ("This workspace reached its monthly limit"); incoming
+  calls are declined and campaigns stop placing calls. Conversations already running finish.
+  The check is cached for up to a minute, so usage can pass a limit by about a minute of
+  activity. Raising the limit takes effect at once.
+* Usage is checked for alerts by a worker in each API process every 5 minutes (`BUDGET_WORKER`).
+
+## Usage export (CSV)
+
+**Export CSV** on the Analytics page (or `GET /v1/usage/export?days=30&timezone=Europe/Berlin`,
+1 to 366 days) downloads one row per day, agent, provider and kind of usage: tokens, characters,
+seconds, requests and the estimated cost at current prices. Text cells that start with `=`,
+`+`, `-` or `@` are prefixed with `'` so spreadsheet programs never run them as formulas.
 
 ## OpenTelemetry
 
@@ -146,6 +173,4 @@ if voice models share the CPU.
 
 ## Not built yet
 
-* Budgets and alerts (for example an email when a day's cost passes a limit).
-* Usage export (CSV) and per-workspace quotas: Phase 10/11.
-* Browser (dashboard) telemetry.
+Browser (dashboard) telemetry.

@@ -15,7 +15,7 @@
 ```bash
 pnpm install                      # web + workspace tooling
 (cd apps/api && uv sync)          # Python dependencies into apps/api/.venv
-pnpm deps:up                      # Postgres + Redis (infra/compose.dev.yml), waits for health
+pnpm deps:up                      # Postgres, Redis, Mailpit (infra/compose.dev.yml), waits for health
 pnpm db:migrate                   # alembic upgrade head
 pnpm dev                          # API on :8000 and dashboard on :3000
 ```
@@ -35,7 +35,7 @@ The dev Postgres container also creates a `pv_test` database used by the test su
 | `pnpm test` | pytest (unit + integration) + vitest |
 | `pnpm e2e` | Playwright against a running stack (`E2E_BASE_URL`, default http://localhost:3000) |
 | `pnpm gen:api` | Regenerate `apps/web/openapi.json` and the typed client after API changes |
-| `pnpm deps:down` | Stop dev Postgres/Redis (data persists in volumes) |
+| `pnpm deps:down` | Stop dev Postgres/Redis/Mailpit (data persists in volumes) |
 
 API only (from `apps/api`): `uv run pytest -k isolation`, `uv run ruff format .`,
 `uv run alembic revision --autogenerate -m "describe change"`.
@@ -51,6 +51,50 @@ ALLOW_SIGNUP=false
 ```
 
 The root `.env` is for the Docker deployment only.
+
+### Email (Mailpit)
+
+`pnpm deps:up` also starts Mailpit, a test inbox. To send invitations and password resets to
+it, add to `apps/api/.env`:
+
+```
+SMTP_HOST=127.0.0.1
+SMTP_PORT=1025
+SMTP_SECURITY=none
+```
+
+Read the emails at http://127.0.0.1:8025.
+
+### Single sign-on (Dex)
+
+`docker compose -f infra/compose.dev.yml --profile sso up -d` starts a test OpenID Connect
+provider; see [accounts.md](accounts.md#try-it-locally) for the settings and test user.
+
+### OCR
+
+Scanned PDFs and images need [Tesseract](https://github.com/tesseract-ocr/tesseract) on the
+machine running the API (the Docker image has it). On Windows install it from the UB Mannheim
+build and set `OCR_TESSERACT_CMD=C:\Program Files\Tesseract-OCR	esseract.exe` in
+`apps/api/.env`; on macOS `brew install tesseract`; on Debian/Ubuntu
+`apt install tesseract-ocr`. The OCR tests are skipped when it is missing.
+
+### Other devices on your network
+
+`next dev` refuses to serve its development files to addresses other than `localhost`
+unless they are allowed, and the API accepts sign-ins only from the dashboard addresses it
+knows. With your PC's address (for example 172.16.70.201):
+
+```
+# apps/api/.env
+ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000,http://172.16.70.201:3000
+
+# apps/web/.env.local
+DEV_ALLOWED_HOSTS=172.16.70.201
+```
+
+Restart both servers and open http://172.16.70.201:3000 from the other device (same network).
+Browsers allow the microphone only on `localhost` or HTTPS, so voice calls work only on the PC
+itself in this setup.
 
 ## Making an API change
 
@@ -81,6 +125,11 @@ A real browser voice test feeds a WAV file in as the microphone (local only):
 PV_LOCAL_AI=1 PV_FAKE_MIC=/path/to/speech.wav pnpm e2e e2e/voice-local.spec.ts
 ```
 
+## Load tests
+
+`scripts/load_test.py` simulates many users against a running stack; see
+[load-testing.md](load-testing.md).
+
 ## Tests
 
 * `apps/api/tests/unit`: pure functions (security primitives, config validation, redaction).
@@ -99,4 +148,4 @@ PV_LOCAL_AI=1 PV_FAKE_MIC=/path/to/speech.wav pnpm e2e e2e/voice-local.spec.ts
 * TypeScript: strict mode with `noUncheckedIndexedAccess`; data access through `src/lib/queries.ts`.
 * UI: only design tokens from `globals.css`; never hard-coded colors.
 * No placeholder or simulated features. If something is not implemented, it is absent from
-  the UI and documented as planned.
+  the UI and documented as not built yet.
